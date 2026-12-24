@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internship Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='6'%3E%3Ccircle cx='16' cy='16' r='12' stroke='%23b9c9c3'/%3E%3Cpath d='M16 4a12 12 0 1 1-11.4 8.3' stroke='%230b8a6f' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --display: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, p { margin: 0; }
+h1 { font: 600 21px/1.2 var(--display); }
+h2 { font: 600 16px/1.3 var(--display); margin-bottom: 9px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 13px; transition: background-color .12s, border-color .12s; }
+button:hover:enabled { border-color: var(--accent); background: var(--tint); }
+button:active:enabled { transform: translateY(1px); }
+button:disabled { opacity: .55; cursor: default; }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+button.primary:hover:enabled { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+input:not([type=checkbox], [type=file]), select, textarea { width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 10px; }
+input:not([type=checkbox], [type=file]):hover, select:hover, textarea:hover { border-color: var(--accent); }
+::placeholder { color: var(--soft); opacity: 1; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.soft { color: var(--soft); font-size: 13px; }
+.error { color: var(--bad); }
+#errors p { max-width: 1320px; margin: 0 auto; padding: 12px 28px 0; color: var(--warn); }
+
+/* The band: today's count is the headline, and each number is a shortcut to those listings. */
+header { position: relative; background: var(--band); color: var(--on-band); }
+header > div { max-width: 1320px; margin: 0 auto; padding: 0 28px; }
+.bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-block: 16px !important; }
+.bar .grow { flex: 1; }
+header .soft { color: inherit; }
+header :focus-visible { outline-color: var(--on-band); }
+.bar button { background: none; border-color: color-mix(in srgb, var(--on-band) 38%, transparent); }
+.bar button:hover:enabled { background: color-mix(in srgb, var(--on-band) 14%, transparent); border-color: var(--on-band); }
+.bar button.primary { background: var(--on-band); color: var(--band); border-color: var(--on-band); }
+.bar button.primary:hover:enabled { background: color-mix(in srgb, var(--on-band) 88%, var(--band)); }
+#scanline { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 40px; padding-block: 14px 26px !important; }
+.stats button { border: 0; background: none; padding: 0; text-align: left; border-radius: 6px; font-size: 14px; line-height: 1.35; }
+.stats button:hover:enabled { background: none; text-decoration: underline; text-underline-offset: 3px; }
+.stats b { display: block; font: 600 30px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.stats button:first-child { flex: 1 1 380px; display: flex; align-items: flex-end; gap: 16px; font: 400 21px/1.2 var(--display); }
+.stats button:first-child b { font-size: clamp(60px, 9vw, 104px); line-height: .8; letter-spacing: -.02em; margin-left: -.07em; }
+.stats button:first-child span { max-width: 9em; }
+body:has(#dash[hidden]) #stats { display: none; }
+.scanning header::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: linear-gradient(90deg, transparent, var(--on-band), transparent) 0 0 / 35% 100% no-repeat; animation: sweep 1.5s linear infinite; }
+@keyframes sweep { from { background-position: -55% 0; } to { background-position: 155% 0; } }
+
+#welcome { max-width: 660px; margin: 8vh auto; padding: 0 28px; }
+#welcome h2 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; text-wrap: balance; margin-bottom: 14px; }
+.drop { display: block; margin: 28px 0 16px; padding: 56px 20px; text-align: center; border: 2px dashed var(--accent); border-radius: 16px; background: var(--panel); cursor: pointer; transition: background-color .15s; }
+.drop:hover, .drop.over, .drop:focus-within { background: var(--tint); }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#welcome textarea { min-height: 160px; margin: 10px 0; }
+
+main { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 40px; max-width: 1320px; margin: 0 auto; padding: 26px 28px 60px; }
+aside section { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+aside section:last-child { border: 0; }
+aside summary h2 { display: inline; }
+aside summary + * { margin-top: 8px; }
+.fname { font-weight: 600; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 6px; font-size: 13px; background: var(--tint); }
+.chip.miss { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); }
+.chip button { border: 0; background: none !important; padding: 0 2px; line-height: 1; color: var(--soft); }
+.chip button:hover:enabled { color: var(--ink); }
+#addSkill { margin-top: 10px; }
+.check { display: flex; gap: 9px; align-items: flex-start; padding: 3px 0; font-size: 14px; cursor: pointer; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 3px 0 0; flex: none; }
+details summary { cursor: pointer; }
+details summary::marker { color: var(--accent); }
+
+.tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto; scrollbar-width: none; }
+.tabs button { border: 0; background: none !important; border-radius: 0; padding: 4px 1px 11px; font: 400 18px/1.3 var(--display); color: var(--soft); box-shadow: inset 0 0 0 var(--accent); white-space: nowrap; transition: box-shadow .15s; }
+.tabs button:hover { color: var(--ink); }
+.tabs button:focus-visible { outline-offset: -2px; }
+.tabs button[aria-selected=true] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--accent); }
+.tabs span { margin-left: 6px; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.filters label { flex: 1 1 130px; min-width: 0; font-size: 13px; color: var(--soft); }
+.filters label.wide { flex: 2.2 1 240px; }
+.filters input, .filters select { margin-top: 2px; font-size: 14px; color: var(--ink); }
+.resultline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; min-height: 36px; margin: 14px 0 10px; }
+.resultline #total { font-size: 15px; color: var(--ink); font-weight: 600; margin-right: 8px; }
+.resultline button { padding: 3px 11px; font-size: 13px; }
+
+#jobs:has(.job) { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: clip; }
+.day { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 20px; font: 600 15px/1.4 var(--display); background: var(--tint); border-bottom: 1px solid var(--line); }
+.job + .day { border-top: 1px solid var(--line); }
+.job { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 216px); gap: 4px 18px; padding: 18px 20px; transition: background-color .12s; }
+.job + .job { border-top: 1px solid var(--line); }
+.job:hover { background: color-mix(in srgb, var(--tint) 38%, var(--panel)); }
+.score { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) var(--w), var(--line) 0); }
+.score b { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); font: 600 20px/1 var(--display); font-variant-numeric: tabular-nums; }
+.job.est .score { background: conic-gradient(color-mix(in srgb, var(--accent) 48%, var(--panel)) var(--w), var(--line) 0); }
+.job.est .score b { color: var(--soft); font-weight: 400; }
+.job h3 { font-size: 17px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; text-wrap: pretty; }
+.job h3 a { color: inherit; text-decoration: none; }
+.job h3 a:hover { color: var(--accent); text-decoration: underline; }
+.job .fresh { color: var(--accent); font-weight: 600; }
+.job .chips { margin-top: 9px; }
+.job .note { color: var(--warn); font-size: 13px; }
+.acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; gap: 6px; }
+.acts button { padding: 4px 11px; font-size: 13px; }
+.acts .go { flex: 1 1 100%; padding-block: 6px; font-weight: 600; border-color: var(--accent); color: var(--accent); }
+.acts .go:hover:enabled { background: var(--accent); color: var(--on-accent); }
+.acts .primary { flex: 1 1 100%; padding-block: 6px; }
+.desc { grid-column: 2 / -1; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; max-width: 75ch; max-height: 420px; overflow: auto; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.job .state { font-size: 13px; font-weight: 600; color: var(--accent); }
+.job .state.turn { color: var(--warn); }
+#runbox { padding: 18px 20px; margin-bottom: 18px; background: var(--tint); border-radius: 14px; }
+#runbox textarea { margin-top: 6px; }
+#runbox ul { margin: 4px 0 8px; padding-left: 20px; }
+#runbox .ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.path { overflow-wrap: anywhere; }
+.empty { padding: 72px 20px; text-align: center; font-size: 16px; color: var(--soft); }
+#more { display: block; margin: 20px auto; padding: 9px 26px; }
+
+#look { position: fixed; inset: 66px 20px auto auto; width: 326px; max-width: calc(100vw - 24px); max-height: calc(100vh - 84px); overflow: auto; margin: 0; padding: 18px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px rgb(0 0 0 / .28); }
+#look h2:not(:first-child) { margin-top: 18px; }
+#look .note { color: var(--warn); font-size: 13px; margin: 8px 0; }
+#themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#themes button { padding: 6px; font-size: 13px; }
+#themes i { display: flex; height: 34px; margin-bottom: 4px; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); }
+#themes i span { flex: 1; }
+#modes { display: flex; gap: 6px; }
+#modes button { flex: 1; padding: 5px; }
+#look button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+#colors label { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 14px; }
+#colors input { width: 52px; height: 30px; padding: 2px; cursor: pointer; }
+@media (max-width: 1080px) {
+  .job { grid-template-columns: 58px minmax(0, 1fr); }
+  .acts { grid-column: 2; justify-content: flex-start; margin-top: 8px; }
+  .acts .go, .acts .primary { flex: 0 0 auto; padding-block: 4px; }
+}
+@media (max-width: 820px) {
+  main { grid-template-columns: minmax(0, 1fr); padding: 20px 16px 48px; }
+  header > div { padding-inline: 16px; }
+  aside { order: 2; }
+  .stats { gap: 16px 28px; }
+  .stats button:first-child { flex-basis: 100%; }
+  .stats b { font-size: 25px; }
+  .tabs { gap: 20px; }
+  .job { padding: 15px; gap: 4px 14px; }
+  .desc { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .scanning header::after { animation: none; background: var(--on-band); }
+}
+</style>
+<script>
+// Appearance. Runs before the page is drawn, so your colors don't flash in late.
+// A theme is [background, cards, text, accent] for light and dark; the other shades are mixed from those.
+const THEMES = {
+  Evergreen: [["#f4f6f5", "#ffffff", "#18211e", "#0b6b57"], ["#131716", "#1b211f", "#e8eeeb", "#56c7ab"]],
+  Ocean: [["#eef4fa", "#ffffff", "#12202e", "#0b61a4"], ["#0c1520", "#13202f", "#e3edf7", "#5cb8f5"]],
+  Grape: [["#f6f2fb", "#ffffff", "#221a30", "#6b3fb5"], ["#15101f", "#1f182d", "#efe9f8", "#bb9af7"]],
+  Sunset: [["#fdf4ec", "#fffdfa", "#2d1c14", "#b03a12"], ["#1c1210", "#291b17", "#f9ebe3", "#ff9466"]],
+  Bubblegum: [["#fff0f6", "#ffffff", "#331426", "#b81c69"], ["#1f0f19", "#2d1725", "#fde8f2", "#ff85bd"]],
+  Arcade: [["#eefbee", "#ffffff", "#0d260f", "#1a6e1f"], ["#050a05", "#0d150d", "#d5f7d5", "#4be35a"]],
+};
+const PARTS = ["Background", "Cards", "Text", "Accent"];
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, n) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * n).toString(16).padStart(2, "0")).join("");
+const light = h => { const [r, g, b] = rgb(h).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+const shades = ([bg, panel, ink, accent]) => ({ bg, panel, ink, accent, soft: mix(ink, bg, .3), line: mix(panel, ink, .16), tint: mix(panel, accent, .13),
+  "on-accent": contrast("#ffffff", accent) >= contrast("#0b1210", accent) ? "#ffffff" : "#0b1210", ...band(bg, panel, accent) });
+const isDark = colors => contrast(colors[0], "#ffffff") > contrast(colors[0], "#000000");
+// The band across the top: the accent itself, or a deep shade of it when the page is dark.
+const band = (bg, panel, accent) => { const fill = isDark([bg]) ? mix(panel, accent, .26) : accent;
+  return { band: fill, "on-band": contrast("#ffffff", fill) >= contrast("#0b1210", fill) ? "#ffffff" : "#0b1210" }; };
+let look = { theme: "Evergreen", mode: "system", own: null };
+try {
+  const saved = JSON.parse(localStorage.getItem("look")) || {};
+  if (Array.isArray(saved.own) && saved.own.length === 4 && saved.own.every(c => /^#[0-9a-f]{6}$/i.test(c))) look.own = saved.own;
+  if (Object.hasOwn(THEMES, saved.theme) || saved.theme === "own" && look.own) look.theme = saved.theme;
+  if (["system", "light", "dark"].includes(saved.mode)) look.mode = saved.mode;
+} catch { /* nothing saved, or it can't be read */ }
+function currentColors() {
+  if (look.theme === "own") return look.own;
+  return THEMES[look.theme][+(look.mode === "dark" || look.mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches)];
+}
+function applyLook() {
+  const own = look.theme === "own", root = document.documentElement.style, [day, night] = own ? [look.own, look.own] : THEMES[look.theme];
+  root.colorScheme = own ? (isDark(look.own) ? "dark" : "light") : look.mode === "system" ? "light dark" : look.mode;
+  const a = shades(day), b = shades(night);
+  for (const k in a) root.setProperty("--" + k, `light-dark(${a[k]}, ${b[k]})`);
+}
+applyLook();
+</script>
+</head>
+<body>
+<header>
+<div class="bar">
+  <h1>Internship Dashboard</h1>
+  <span class="grow"></span>
+  <span class="soft" id="scanline" role="status"></span>
+  <button class="primary" id="scan" hidden>Scan for new listings</button>
+  <button id="lookOpen" popovertarget="look">Appearance</button>
+  <button id="restart">Restart</button>
+  <button id="shutdown">Shut down</button>
+</div>
+<div class="stats" id="stats"></div>
+</header>
+<div id="look" popover role="dialog" aria-label="Appearance">
+  <h2>Theme</h2><div id="themes" role="group" aria-label="Theme"></div>
+  <h2>Mode</h2><div id="modes" role="group" aria-label="Mode"></div><p class="soft" id="modeNote" hidden>Your own colors look the same in light and dark mode.</p>
+  <h2>Your own colors</h2><div id="colors"></div>
+  <p class="note" id="lookNote" role="status"></p>
+  <button id="lookReset">Reset to default</button>
+</div>
+<div id="errors"></div>
+<div id="off" class="empty" role="status" hidden></div>
+
+<div id="welcome" hidden>
+  <h2>Upload your resume to find internships that fit it</h2>
+  <p class="soft">Your resume is saved and read on this computer only. It is never sent to a job site.</p>
+  <label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.txt,.md">
+    <strong>Choose a file</strong> or drop it here<br><span class="soft">PDF, DOCX, TXT or MD, up to 10 MB</span></label>
+  <details><summary>Paste text instead</summary>
+    <textarea id="paste" aria-label="Resume text"></textarea>
+    <button class="primary" id="pasteGo">Save resume</button></details>
+  <p class="error" id="uploadError" role="alert"></p>
+  <button class="link" id="cancelUpload" hidden>Keep my current resume</button>
+</div>
+
+<main id="dash" hidden>
+  <aside aria-label="Your profile">
+    <section><h2>Resume</h2>
+      <p class="fname" id="fname"></p><p class="soft" id="fdate"></p>
+      <button class="link" id="replace">Replace</button> &nbsp; <a href="/api/resume/file">Download</a></section>
+    <section><h2>Skills found</h2><div class="chips" id="skills"></div>
+      <input id="addSkill" list="allSkills" placeholder="Add a skill" aria-label="Add a skill"><datalist id="allSkills"></datalist></section>
+    <section><h2><label for="degree">Degree you're pursuing</label></h2>
+      <select id="degree"><option>Associate's</option><option>Bachelor's</option><option>Master's</option><option>MBA</option><option>PhD</option></select></section>
+    <section><h2>Target roles</h2><p class="soft" id="roleHint"></p>
+      <details><summary>Choose roles</summary><div id="roles"></div></details></section>
+    <section><h2>AutoInternshipClaude</h2><p class="soft path" id="folderState"></p><p class="note error" id="folderHint"></p>
+      <button id="folderPick" style="margin:6px 0">Choose folder…</button>
+      <details><summary>Paste a path instead</summary><input id="folder" placeholder="Full path to your job-search folder" aria-label="Job-search folder">
+      <button id="folderGo" style="margin-top:6px">Connect</button></details></section>
+    <section><details><summary><h2>Sources</h2> <span class="soft" id="sourceCount"></span></summary><div id="sources"></div><p class="soft">Changes apply on the next scan.</p></details>
+      <label class="check"><input type="checkbox" id="autoScan"> Scan every hour while the dashboard is running</label></section>
+    <section><h2>Search elsewhere</h2><p class="soft">These sites don't allow scraping, so open them directly.</p><p id="links"></p></section>
+  </aside>
+  <div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="runbox" hidden></div>
+    <div class="filters">
+      <label class="wide">Search<input id="q" type="search" placeholder="Company, title, skill"></label>
+      <label>City or state<input id="location" type="search" placeholder="California, NYC, remote"></label>
+      <label>Country<select id="country"></select></label>
+    </div>
+    <div class="filters">
+      <label>Posted<select id="days"><option value="">Any time</option><option value="1">Past 24 hours</option><option value="3">Past 3 days</option><option value="7">Past week</option><option value="30">Past month</option></select></label>
+      <label>Sort by<select id="sort"><option value="">Best fit</option><option value="new">Newest first</option></select></label>
+      <label>Minimum fit<select id="min"><option value="0">Any</option><option value="40" selected>40+</option><option value="55">55+</option><option value="70">70+</option><option value="85">85+</option></select></label>
+      <label>Role<select id="role"><option value="">Any role</option></select></label>
+      <label>Term<select id="term"><option value="">Any term</option></select></label>
+    </div>
+    <div class="resultline"><span><span class="soft" id="total" role="status"></span> <button id="clearQueue" hidden>Clear queue</button> <button id="resetFilters" hidden>Reset filters</button></span>
+      <label class="check soft"><input type="checkbox" id="closed"> Include listings that look closed</label></div>
+    <div id="jobs"></div>
+    <button id="more" hidden>Show more</button>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter(k => k != null && k !== false));
+  return n;
+};
+async function api(path, method = "GET", body) {
+  const opt = { method };
+  if (body instanceof FormData) opt.body = body;
+  else if (body) { opt.body = JSON.stringify(body); opt.headers = { "Content-Type": "application/json" }; }
+  let r;
+  try { r = await fetch(path, opt); }
+  catch { throw new Error("The dashboard server isn't responding. Is it still running?"); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+function showLook() {
+  const now = currentColors(), own = look.theme === "own";
+  const change = to => { Object.assign(look, to); applyLook(); try { localStorage.setItem("look", JSON.stringify(look)); } catch { /* lasts until the page closes */ } showLook(); };
+  const swatch = colors => { const i = el("i"); colors.forEach(c => { const x = el("span"); x.style.background = c; i.append(x); }); return i; };
+  const focused = document.activeElement?.dataset?.key;
+  const choice = (key, on, onclick, ...kids) => { const b = el("button", { ariaPressed: String(on), onclick }, ...kids); b.dataset.key = key; return b; };
+  $("themes").replaceChildren(...Object.entries(THEMES).map(([name, t]) => choice(name, look.theme === name, () => change({ theme: name }), swatch(t[+isDark(now)]), name)),
+    ...(look.own ? [choice("own", own, () => change({ theme: "own" }), swatch(look.own), "Yours")] : []));
+  $("modes").replaceChildren(...["system", "light", "dark"].map(m => { const b = choice(m, !own && look.mode === m, () => change({ mode: m }), m[0].toUpperCase() + m.slice(1)); b.disabled = own; return b; }));
+  $("modeNote").hidden = !own;
+  if (!$("colors").children.length) $("colors").append(...PARTS.map((name, i) => el("label", {}, name, el("input", { type: "color",
+    oninput: e => { const c = [...currentColors()]; c[i] = e.target.value; change({ theme: "own", own: c }); } }))));
+  $("colors").querySelectorAll("input").forEach((x, i) => { if (x.value !== now[i]) x.value = now[i]; });
+  const s = shades(now), least = (c, ...on) => Math.min(...on.map(o => contrast(c, o)));
+  $("lookNote").textContent = least(s.ink, s.bg, s.panel, s.tint) < 4.5 ? "The text is hard to read on these colors. Try a lighter or darker text color."
+    : least(s.accent, s.bg, s.panel) < 3 ? "The accent is hard to see on these colors. Try a lighter or darker accent." : "";
+  if (focused) document.querySelector(`#look [data-key="${focused}"]`)?.focus();
+}
+$("look").addEventListener("beforetoggle", e => { if (e.newState === "open") showLook(); });
+$("lookReset").onclick = () => { look = { theme: "Evergreen", mode: "system", own: null }; try { localStorage.removeItem("look"); } catch { /* wasn't saved */ } applyLook(); showLook(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if ($("look").matches(":popover-open")) showLook(); });
+const fail = e => $("errors").replaceChildren(el("p", { textContent: e.message }));
+const ago = t => {
+  const m = Math.max(1, Math.floor((Date.now() / 1000 - t) / 60)), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return h < 1 ? `${m} min ago` : d < 1 ? `${h} ${h === 1 ? "hour" : "hours"} ago` : d === 1 ? "yesterday" : d < 60 ? `${d} days ago` : `${Math.floor(d / 30)} months ago`;
+};
+const TABS = ["matches", "saved", "queued", "applied", "hidden"];
+let S, tab = TABS.find(t => "#" + t === location.hash) || "matches", offset = 0, polling = false, request = 0;
+const FILTERS = ["q", "location", "days", "term", "role", "min", "sort"];
+const ONLY_MATCHES = ["min", "days"];  // the other tabs always show everything you put there
+const KEEP = ["days", "min", "sort"];  // remembered between visits
+const saveFilters = () => { try { localStorage.setItem("filters", JSON.stringify(Object.fromEntries(KEEP.map(f => [f, $(f).value])))); } catch { /* private window */ } };
+try {
+  for (const [f, v] of Object.entries(JSON.parse(localStorage.getItem("filters")) || {}))
+    if (KEEP.includes(f) && [...$(f).options].some(o => o.value === v)) $(f).value = v;
+} catch { /* nothing saved */ }
+
+function showScan() {
+  $("scan").disabled = S.scan.running;
+  document.body.classList.toggle("scanning", S.scan.running);
+  $("scan").hidden = !S.profile;
+  $("scanline").textContent = S.scan.running ? S.scan.message
+    : S.last_scan ? "Last scan " + new Date(S.last_scan * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+  $("errors").replaceChildren(...S.scan.errors.map(e => el("p", { textContent: e })));
+}
+function showFolder() {
+  const a = S.apply;
+  $("folderState").textContent = a.folder ? "Connected to " + a.folder : "Not connected. Choose the folder that holds jobs.txt and tracker.xlsx to queue jobs for Claude.";
+  $("folderHint").textContent = a.problem || a.hint;
+}
+async function giveUp(button, n, j) {
+  const what = j ? `your unfinished application to ${j.company} (${j.title})` : n === 1 ? "your unfinished application" : `all ${n} unfinished applications`;
+  if (!confirm(`Delete ${what}?\n\nIt leaves the queue and is marked Skipped in your tracker. The files Claude made stay in your Applications folder, and you can bring a listing back from the Hidden tab.`
+    + (S.apply.autofilling ? "\n\nClaude's window is open and may still be working on it." : ""))) return;
+  button.disabled = true;
+  try { await api("/api/queue/delete", "POST", j ? { id: j.id } : {}); $("errors").replaceChildren(); await load(true); }
+  catch (err) { fail(err); button.disabled = false; }
+}
+let written = null;  // your edits to the request survive a refresh of the list
+function showRunbox(c, ask) {
+  const box = $("runbox");
+  box.hidden = tab !== "queued" || !S.apply.folder || !(c.waiting || c.your_turn);
+  if (box.hidden) return;
+  const parts = [];
+  if (c.your_turn) parts.push(el("p", {}, el("b", { textContent: `${c.your_turn} ${c.your_turn === 1 ? "application needs" : "applications need"} you. ` }),
+    "Finish it in the Chrome tab Claude filled. If that tab is gone, “Open form” starts a blank one. After submitting, press “I submitted it”. “View resume” shows what Claude tailored."),
+    el("div", { className: "ask" }, el("button", { textContent: c.your_turn === 1 ? "Delete it" : `Delete all ${c.your_turn}`, title: "Give up on the applications that need you", onclick: e => giveUp(e.target, c.your_turn) })));
+  if (c.waiting) {
+    const n = Math.min(S.apply.tabs_at_once, c.waiting), jobs = n === 1 ? "1 job" : `${n} jobs`;
+    const open = el("button", { className: "primary", textContent: n === 1 ? "Open its form" : `Open ${n < c.waiting ? "the first " : "all "}${n} forms in tabs`, onclick: async () => {
+      open.disabled = true;
+      try { const r = await api("/api/open", "POST", { queue: true }); open.textContent = `Opened ${r.opened}`; }
+      catch (e) { fail(e); open.disabled = false; } } });
+    const text = el("textarea", { value: written ?? ask, rows: 9, ariaLabel: "What to ask Claude", oninput: () => { written = text.value; } });
+    const busy = S.apply.autofilling, label = "Start Claude";
+    const start = el("button", { className: "primary", disabled: busy || !S.apply.can_autofill, textContent: busy ? "Claude's window is open" : label, onclick: async () => {
+      start.disabled = true; start.textContent = "Starting…";
+      try { await api("/api/autofill", "POST", { text: text.value }); S.apply.autofilling = true; start.textContent = "Claude's window is open"; $("errors").replaceChildren(); }
+      catch (e) { fail(e); start.disabled = false; start.textContent = label; } } });
+    const copy = el("button", { textContent: "Copy", onclick: async () => {
+      try { await navigator.clipboard.writeText(text.value); copy.textContent = "Copied"; } catch { copy.textContent = "Select and copy it"; } } });
+    parts.push(el("p", {}, el("b", { textContent: `${c.waiting} waiting. ` }), "Choose one way to fill them:"),
+      el("p", {}, el("b", { textContent: "Claude fills them. " }), S.apply.can_autofill
+        ? "This opens Claude in its own window with the request below. Edit it first if you like."
+        : "Claude Code wasn't found on this computer, so copy this request into the Claude app."),
+      text, el("div", { className: "ask" }, start, copy),
+      el("details", { className: "soft" }, el("summary", { textContent: "Before you walk away" }), el("ul", {},
+        el("li", { textContent: "Turn off other autofill extensions, such as Jobright, at chrome://extensions. Jobright's sidebar covers the Fill with AutoInternship button, so Claude's click misses it." }),
+        el("li", { textContent: "Claude asks before most steps. In its window, Shift+Tab switches how much it may do without asking; pick the mode you're comfortable with." }),
+        el("li", { textContent: "It shows you the tailored resumes and waits for your OK. Add “auto” to the request to skip that." }),
+        el("li", { textContent: "It leaves agreement boxes and signatures to you. Add “fill all” to have it tick them, legal ones included, and sign your name." }),
+        el("li", { textContent: "Keep the PC plugged in with the lid open. It's kept awake for up to 4 hours." }))),
+      el("p", {}, el("b", { textContent: "You fill them. " }), S.apply.browser
+        ? `Open the forms in ${S.apply.browser}, then press Alt+Shift+F in each tab. AutoInternship fills your saved answers and attaches the resume saved in it, so save one on its profile page first.`
+        : "The AutoInternship extension wasn't found in Chrome or Edge, so these open unfilled in your default browser."),
+      el("div", { className: "ask" }, open));
+  }
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
+  box.replaceChildren(...parts);
+}
+function showProfile() {
+  const p = S.profile;
+  $("welcome").hidden = !!p; $("dash").hidden = !p;
+  if (!p) return;
+  $("fname").textContent = p.filename;
+  $("fdate").textContent = "Saved " + new Date(p.saved_at * 1000).toLocaleDateString([], { dateStyle: "medium" });
+  $("skills").replaceChildren(...p.skills.map(s => el("span", { className: "chip" }, s,
+    el("button", { textContent: "×", ariaLabel: `Remove ${s}`, onclick: () => edit({ remove_skill: s }) }))));
+  if (!p.skills.length) $("skills").append(el("span", { className: "soft", textContent: "None recognised. Add some below to improve matches." }));
+  $("degree").value = p.degree;
+  const names = p.top_roles.map(r => S.families[r]).join(", ");
+  $("roleHint").textContent = p.roles.length ? "You chose: " + p.roles.map(r => S.families[r]).join(", ")
+    : names ? "From your resume: " + names : "Not clear from your resume. Choose some.";
+  $("roles").replaceChildren(...Object.entries(S.families).map(([id, label]) => el("label", { className: "check" },
+    el("input", { type: "checkbox", value: id, checked: p.roles.includes(id),
+      onchange: () => edit({ roles: [...$("roles").querySelectorAll(":checked")].map(x => x.value) }) }), label)));
+  $("autoScan").checked = S.auto_scan;
+  const counted = () => { const all = [...$("sources").querySelectorAll("input")]; $("sourceCount").textContent = `${all.filter(x => x.checked).length} of ${all.length} on`; };
+  $("sources").replaceChildren(...S.sources.map(s => el("label", { className: "check" },
+    el("input", { type: "checkbox", value: s.id, checked: s.on,
+      onchange: () => counted() || api("/api/sources", "PUT", { sources: [...$("sources").querySelectorAll(":checked")].map(x => x.value) }).catch(fail) }), s.label)));
+  counted();
+  $("links").replaceChildren(...S.links.flatMap(([n, u]) => [el("a", { href: u, target: "_blank", rel: "noopener noreferrer", textContent: n }), "  "]));
+  if (!$("allSkills").children.length) {
+    $("allSkills").append(...S.skills.map(s => el("option", { value: s })));
+    $("role").append(...Object.entries(S.families).map(([v, t]) => el("option", { value: v, textContent: t })));
+  }
+}
+async function refresh() {
+  const next = await api("/api/state");
+  if (!next.apply) throw new Error("An older copy of the dashboard is still running. Close every dashboard window, then start run.bat again.");
+  S = next; showProfile(); showScan(); showFolder(); }
+async function edit(change) {
+  try { await api("/api/profile", "PATCH", change); await refresh(); await load(); } catch (e) { fail(e); }
+}
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    while (S.scan.running && !stopping) {
+      await new Promise(r => setTimeout(r, 1000));
+      const next = await api("/api/state");
+      S.scan = next.scan; S.last_scan = next.last_scan;
+      showScan();
+    }
+    if (S.profile) await load(true);
+  } catch (e) { if (!stopping) fail(e); } finally { polling = false; }
+}
+
+function card(j) {
+  const places = j.locations.length > 3 ? `${j.locations.slice(0, 3).join("; ")} +${j.locations.length - 3} more` : j.locations.join("; ");
+  const safe = /^https?:\/\//i.test(j.url);
+  const from = S.sources.find(s => s.id === j.source);
+  const notes = [], tracked = j.apply?.tracker_id;
+  if ((!j.active && j.source !== "tracker") || j.desc_state === "gone") notes.push("This listing looks closed.");
+  if (!j.degree_ok) notes.push(j.degrees.length ? `Asks for: ${j.degrees.join(", ")}.` : "Title asks for a different degree level.");
+  const act = (label, status, className = "") => el("button", { textContent: label, className, onclick: async e => {
+    if (status === "applied" && S.apply.folder && !confirm(`Mark “${j.title}” at ${j.company} as submitted? This is also recorded in tracker.xlsx, so Claude won't apply to it.`)) return;
+    e.target.disabled = true;
+    try { await api("/api/jobs/status", "POST", { id: j.id, status }); $("errors").replaceChildren(); await load(true); } catch (err) { fail(err); e.target.disabled = false; } } });
+  const box = el("article", { className: "job" + (j.estimated ? " est" : "") });
+  const score = el("div", { className: "score", title: j.estimated ? "Estimated from the title only" : "Based on the full description" },
+    el("b", { textContent: (j.estimated ? "~" : "") + j.score }));
+  score.style.setProperty("--w", j.score + "%");
+  let desc;
+  const toggle = j.has_description && el("button", { className: "link soft", textContent: "Show description", onclick: async () => {
+    if (desc) { desc.remove(); desc = null; toggle.textContent = "Show description"; return; }
+    try {
+      const { text } = await api("/api/jobs/description?id=" + encodeURIComponent(j.id));
+      desc = el("div", { className: "desc", textContent: text, tabIndex: 0 });
+      box.append(desc); toggle.textContent = "Hide description";
+    } catch (e) { fail(e); } } });
+  const chips = [...j.matched.map(s => el("span", { className: "chip", textContent: "✓ " + s })),
+    ...j.missing.slice(0, 6).map(s => el("span", { className: "chip miss", textContent: s, title: "Mentioned in the listing, not on your resume" }))];
+  if (j.missing.length > 6) chips.push(el("span", { className: "soft", textContent: `+${j.missing.length - 6} more`, title: j.missing.slice(6).join(", ") }));
+  box.append(score, el("div", {},
+    el("h3", {}, safe ? el("a", { href: j.url, target: "_blank", rel: "noopener noreferrer", textContent: j.title }) : j.title),
+    el("p", {}, el("b", { textContent: j.company }), places && " · " + places),
+    el("p", { className: "soft" }, j.posted ? el("span", { className: Date.now() / 1000 - j.posted < 86400 ? "fresh" : "", textContent: "Posted " + ago(j.posted) }) : "",
+      ...[j.terms.join(", "), !from?.home && from?.label].filter(Boolean).map((t, i) => (i || j.posted ? " · " : "") + t),
+      from?.home ? " · " : "", from?.home ? el("a", { href: from.home, target: "_blank", rel: "noopener noreferrer", textContent: from.label }) : "",
+      j.estimated && !j.has_description ? " · Fit estimated from title" : "", toggle ? " · " : "", toggle || null),
+    j.apply && el("p", { className: "state" + (j.apply.your_turn ? " turn" : ""),
+      textContent: [j.apply.label, j.apply.next_step, j.apply.since && "since " + j.apply.since].filter(Boolean).join(" · ") }),
+    notes.length ? el("p", { className: "note", textContent: notes.join(" ") }) : null,
+    chips.length ? el("div", { className: "chips" }, ...chips) : null),
+    el("div", { className: "acts" },
+      j.status === "queued" && safe && el("button", { className: "primary", textContent: "Open form", onclick: () => api("/api/open", "POST", { id: j.id }).catch(fail) }),
+      j.apply?.folder && el("button", { textContent: "View resume", title: "The resume Claude tailored for this job", onclick: async e => {
+        const b = e.target, page = open("", "_blank"), url = "/api/jobs/resume?id=" + encodeURIComponent(j.id);  // opened now, or the browser blocks it
+        b.disabled = true; b.textContent = "Opening…";
+        try { await api(url, "POST"); if (page) page.location = url; else location.href = url; $("errors").replaceChildren(); }
+        catch (err) { page?.close(); fail(err); } finally { b.disabled = false; b.textContent = "View resume"; } } }),
+      j.apply?.folder && el("button", { textContent: "Open folder", title: "Everything Claude saved for this application", onclick: () => api("/api/files", "POST", { id: j.id }).catch(fail) }),
+      S.apply.folder && (!tracked || j.apply.removed) && !["queued", "applied"].includes(j.status) && act("Queue to apply", "queued", "go"),
+      !["saved", "queued", "applied"].includes(j.status) && !tracked && act("Save", "saved"),
+      j.status !== "applied" && act(j.status === "queued" ? "I submitted it" : "Applied", "applied"),
+      j.status && (!tracked || j.status !== "applied") && act(j.status === "queued" ? "Remove from queue" : "Move back", ""),
+      j.status === "queued" && j.apply?.your_turn ? el("button", { textContent: "Delete", title: "Give up on this application", onclick: e => giveUp(e.target, 1, j) })
+        : j.status !== "hidden" && j.status !== "applied" && act("Hide", "hidden")));
+  return box;
+}
+
+let lastDay = "";
+const dayOf = t => {
+  const start = new Date().setHours(0, 0, 0, 0), then = new Date(t * 1000);
+  if (then >= start) return "Today";
+  if (then >= new Date(start).setDate(new Date(start).getDate() - 1)) return "Yesterday";
+  return then.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+};
+// Newest first gets a heading for each day.
+const rows = jobs => jobs.flatMap(j => {
+  const day = $("sort").value === "new" && tab !== "queued" && j.posted ? dayOf(j.posted) : lastDay;
+  const box = card(j);
+  if (day === lastDay) return [box];
+  lastDay = day;
+  return [el("h2", { className: "day", textContent: day }), box];
+});
+// The numbers at the top are shortcuts: each shows the listings it counts.
+function show(want) {
+  tab = "matches"; history.replaceState(null, "", "#" + tab);
+  FILTERS.forEach(f => { $(f).value = want[f] ?? (f === "min" ? "0" : ""); });
+  saveFilters(); load();
+}
+
+async function load(keep = false, append = false) {
+  const mine = ++request;
+  const p = new URLSearchParams({ tab, offset: append ? offset : 0 });
+  FILTERS.forEach(f => $(f).value && (!ONLY_MATCHES.includes(f) || tab === "matches") && p.set(f, $(f).value));
+  if ($("closed").checked) p.set("closed", 1);
+  let d;
+  try { d = await api("/api/jobs?" + p); } catch (e) { return fail(e); }
+  if (mine !== request) return;
+  const y = scrollY;
+  if (append) $("jobs").append(...rows(d.jobs));
+  else { lastDay = ""; $("jobs").replaceChildren(...rows(d.jobs)); offset = 0; }
+  offset += d.jobs.length;
+  if (keep) scrollTo(0, y);
+  $("more").hidden = offset >= d.total;
+  $("total").textContent = `${d.total.toLocaleString()} ${d.total === 1 ? "internship" : "internships"}`;
+  const c = d.counts;
+  for (const f of ["country", ...ONLY_MATCHES]) $(f).closest("label").hidden = tab !== "matches";
+  $("country").replaceChildren(el("option", { value: "", textContent: "Any country" }), ...d.countries.map(x => el("option", { value: x, textContent: x })));
+  $("country").value = d.country;
+  $("resetFilters").hidden = !FILTERS.some(f => $(f).value !== (f === "min" ? "40" : ""));
+  showRunbox(c, d.ask);
+  $("clearQueue").hidden = tab !== "queued" || !c.queued;
+  $("clearQueue").dataset.n = c.queued; $("clearQueue").dataset.mine = c.your_turn;
+  $("stats").replaceChildren(...[[c.day, "posted in the past 24 hours", { days: "1", sort: "new" }], [c.week, "in the past week", { days: "7", sort: "new" }],
+    [c.strong, "with a fit of 70 or more", { min: "70" }], [c.open, "open internships", {}]]
+    .map(([n, t, want]) => el("button", { title: "Show these", onclick: () => show(want) }, el("b", { textContent: n.toLocaleString() }), el("span", { textContent: t }))));
+  $("tabs").replaceChildren(...[["matches", "Matches"], ["saved", "Saved"], ["queued", "Queue"], ["applied", "Applied"], ["hidden", "Hidden"]]
+    .map(([id, t]) => el("button", { role: "tab", ariaSelected: String(id === tab), onclick: () => { tab = id; history.replaceState(null, "", "#" + id); load(); } }, t, id in c && el("span", { textContent: c[id] }))));
+  const term = $("term").value;
+  $("term").replaceChildren(el("option", { value: "", textContent: "Any term" }), ...d.terms.map(t => el("option", { value: t, textContent: t })));
+  $("term").value = d.terms.includes(term) ? term : "";
+  if (!d.total) $("jobs").replaceChildren(el("p", { className: "empty", textContent:
+    S.scan.running ? "Scanning job sites. The first scan takes a minute or two." :
+    tab !== "matches" ? "Nothing here yet. Use the buttons on a listing to move it here." :
+    c.open ? "No internships match these filters. Try a longer posted time, another country or a lower fit." : "No listings yet. Run a scan." }));
+}
+
+async function upload(form) {
+  $("uploadError").textContent = "";
+  try { await api("/api/resume", "POST", form); $("file").value = ""; $("paste").value = ""; await refresh(); await load(); poll(); }
+  catch (e) { $("uploadError").textContent = e.message; $("file").value = ""; }
+}
+const sendFile = f => { if (f) { const d = new FormData(); d.append("file", f); upload(d); } };
+$("file").onchange = e => sendFile(e.target.files[0]);
+$("pasteGo").onclick = () => { const d = new FormData(); d.append("text", $("paste").value); upload(d); };
+for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, e => {
+  e.preventDefault(); $("drop").classList.toggle("over", t === "dragover");
+  if (t === "drop") sendFile(e.dataTransfer.files[0]);
+});
+$("replace").onclick = () => { $("dash").hidden = true; $("welcome").hidden = false; $("cancelUpload").hidden = false; };
+$("cancelUpload").onclick = () => { $("uploadError").textContent = ""; showProfile(); };
+$("scan").onclick = async () => { try { await api("/api/scan", "POST"); await refresh(); poll(); } catch (e) { fail(e); } };
+$("degree").onchange = e => edit({ degree: e.target.value });
+$("addSkill").onchange = e => {
+  const s = S.skills.find(x => x.toLowerCase() === e.target.value.trim().toLowerCase());
+  if (s) { e.target.value = ""; edit({ add_skill: s }); }
+};
+let timer;
+FILTERS.forEach(f => $(f).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 200); saveFilters(); }));
+$("country").onchange = async e => { try { await api("/api/settings", "PUT", { country: e.target.value }); await load(); } catch (err) { fail(err); } };
+$("autoScan").onchange = e => api("/api/settings", "PUT", { auto_scan: e.target.checked }).catch(fail);
+$("resetFilters").onclick = () => { FILTERS.forEach(f => { $(f).value = f === "min" ? "40" : ""; }); saveFilters(); load(); };
+$("closed").onchange = () => load();
+$("more").onclick = () => load(false, true);
+let stopping = false;
+async function stop(restart) {
+  if (S?.scan.running && !confirm("A scan is running. Stop it?")) return;
+  const boot = S?.boot, say = text => { $("off").textContent = text; };
+  $("restart").disabled = $("shutdown").disabled = true;
+  stopping = true;
+  try { await api("/api/shutdown", "POST", { restart }); }
+  catch (e) { stopping = false; $("restart").disabled = $("shutdown").disabled = false; return fail(e); }
+  $("dash").hidden = $("welcome").hidden = $("scan").hidden = true;
+  $("scanline").textContent = ""; $("errors").replaceChildren(); $("off").hidden = false;
+  if (!restart) { $("restart").hidden = $("shutdown").hidden = true; return say("The dashboard is off. Double-click run.bat to start it again. You can close this tab."); }
+  say("Restarting…");
+  for (const end = Date.now() + 100000; Date.now() < end;) {
+    await new Promise(r => setTimeout(r, 500));
+    try { if ((await api("/api/state")).boot !== boot) return location.reload(); } catch { /* not back yet */ }
+  }
+  say("The dashboard didn't come back. Check its black window for a message, or start run.bat again.");
+}
+$("restart").onclick = () => stop(true);
+$("shutdown").onclick = () => stop(false);
+$("clearQueue").onclick = async e => {
+  const { n, mine } = e.target.dataset;
+  if (!confirm(`Remove all ${n} ${n === "1" ? "job" : "jobs"} from the queue?`
+    + (+mine ? ` That includes ${mine} Claude has already started.` : "")
+    + (S.apply.autofilling ? "\n\nClaude's window is open and may still finish jobs it has begun." : ""))) return;
+  e.target.disabled = true;
+  try { await api("/api/queue/clear", "POST"); $("errors").replaceChildren(); await load(); }
+  catch (err) { fail(err); } finally { e.target.disabled = false; }
+};
+$("folderPick").onclick = async e => {
+  const b = e.target;
+  b.disabled = true; b.textContent = "Waiting for the folder window…";
+  try {
+    if ((await api("/api/folder/pick", "POST")).chosen) { $("errors").replaceChildren(); await refresh(); await load(); }
+  } catch (err) { fail(err); } finally { b.disabled = false; b.textContent = "Choose folder…"; }
+};
+$("folderGo").onclick = async () => {
+  try { await api("/api/folder", "PUT", { path: $("folder").value }); $("errors").replaceChildren(); await refresh(); await load(); } catch (e) { fail(e); }
+};
+// Claude changes the folder while this page is open, so keep an eye on it.
+setInterval(async () => {
+  if (stopping || document.hidden || polling || !S?.profile || $("dash").hidden) return;
+  try {
+    const next = await api("/api/state"), moved = next.apply.version !== S.apply.version;
+    const busy = next.apply.autofilling !== S.apply.autofilling;
+    S.apply = next.apply; showFolder();
+    if (next.scan.running) { S.scan = next.scan; showScan(); poll(); }  // the hourly scan
+    if (moved || busy && tab === "queued") await load(true);
+  } catch { /* the next user action reports a stopped server */ }
+}, 5000);
+refresh().then(() => { if (S.profile) load(); poll(); }).catch(fail);
+</script>
+</body>
+</html>
