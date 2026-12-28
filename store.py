@@ -83,6 +83,13 @@ def add_tracked(jobs):
             [{**j, **{f: json.dumps(j[f]) for f in LIST_FIELDS}, "now": time.time()} for j in jobs])
 
 
+def rename(job_id, company, title):
+    """Correct the names of a job you added by link."""
+    with db() as con:
+        con.execute("UPDATE jobs SET company=COALESCE(NULLIF(?, ''), company), title=COALESCE(NULLIF(?, ''), title) "
+                    "WHERE id=? AND source='tracker'", (company, title, job_id))
+
+
 def load_jobs():
     """Active listings, plus anything you saved, queued or applied to even if it has closed."""
     with db() as con:

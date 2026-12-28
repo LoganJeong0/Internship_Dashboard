@@ -509,6 +509,55 @@ def open_files():
     return jsonify(ok=True)
 
 
+def put_in_queue(j):
+    if not bridge.info.get(j["id"], {}).get("tracker_id"):
+        bridge.enqueue(j)
+    elif not bridge.restore(j):
+        raise bridge.BridgeError("This job is already in your tracker.")
+
+
+@app.post("/api/queue/add")
+def add_by_link():
+    """Queue any application by its address. The names are optional: the page is read for them."""
+    body = request.get_json()
+    url, company, title = (str(body.get(k) or "").strip() for k in ("url", "company", "title"))
+    company, title = (" ".join(x.split())[:200] for x in (company, title))
+    if url and not re.match(r"[a-z][a-z0-9+.-]*:", url, re.I):
+        url = "https://" + url
+    try:
+        host = (urlsplit(url).hostname or "") if re.match(r"https?://\S+$", url, re.I) else ""
+        sources.job_id(url)
+    except ValueError:
+        host = ""
+    if "." not in host:
+        return jsonify(error="That doesn't look like a web address. Copy the whole link from your browser."), 400
+    if not store.get("resume"):
+        return jsonify(error="Upload a resume first."), 400
+    if not bridge.folder():
+        return jsonify(error="Connect your job-search folder in the sidebar first."), 409
+    j, read = bridge.same_link(url, matches()), True
+    if j and j["status"] == "applied":
+        return jsonify(error=f"You've already applied to this one: {j['title']} at {j['company']}."), 409
+    try:
+        if j and j["status"] == "queued":
+            store.rename(j["id"], company, title)
+        else:
+            if not j:
+                found = sources.look_up(url)
+                read = bool(found.get("title") or title)
+                j = sources.job("tracker", url, company or found.get("company") or host.removeprefix("www."),
+                                title or found.get("title") or "Internship", found.get("locations", ()),
+                                posted=time.time(), description=found.get("description", ""))
+                store.add_tracked([j])
+            put_in_queue(j)
+            store.set_status(j["id"], "queued")
+    except bridge.BridgeError as e:
+        return jsonify(error=str(e)), 409
+    invalidate()
+    j = next((x for x in matches() if x["id"] == j["id"]), j)
+    return jsonify(company=j["company"], title=j["title"], read=read)
+
+
 @app.post("/api/jobs/status")
 def status():
     body = request.get_json()
@@ -522,10 +571,7 @@ def status():
     try:
         # The files change first, so a failure leaves the dashboard as it was.
         if new == "queued":
-            if not tracked:
-                bridge.enqueue(j)
-            elif not bridge.restore(j):
-                return jsonify(error="This job is already in your tracker."), 400
+            put_in_queue(j)
         elif new == "applied":
             bridge.mark_submitted(j)
         elif j["status"] == "queued" and not new:

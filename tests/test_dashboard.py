@@ -128,6 +128,27 @@ class Sources(unittest.TestCase):
             self.assertEqual(mk(title)["terms"], want, title)
         self.assertEqual(mk("Intern Summer 2027", terms=["Fall 2027"])["terms"], ["Fall 2027"])  # the list knows better
 
+    def test_look_up(self):
+        page = """<script type="application/ld+json">{"@graph": [{"@type": "Organization"}, {"@type": "JobPosting", "title": "R&amp;D Intern",
+          "hiringOrganization": {"name": "Acme"}, "description": "<p>Use Python</p>",
+          "jobLocation": {"address": {"addressLocality": "Austin", "addressRegion": "TX", "addressCountry": {"name": "US"}}}}]}</script>"""
+        with mock.patch.object(sources, "get", return_value=page) as get:
+            self.assertEqual(sources.look_up("https://acme.com/jobs/1"),
+                             {"company": "Acme", "title": "R&D Intern", "locations": ["Austin, TX, US"], "description": "Use Python"})
+            get.return_value = "<title>Hi</title>"
+            self.assertEqual(sources.look_up("https://acme.com/jobs/1"), {})
+            for page, want in (("<title>Data &amp; AI Intern Job Details | Cintas</title>", ("Cintas", "Data & AI Intern")),
+                               ("<title>Tyler Careers - Web Intern</title>", ("Tyler", "Web Intern")),
+                               ('<title>x</title><meta property="og:title" content="Bob\'s Lab Intern">', ("", "Bob's Lab Intern"))):
+                get.return_value = page
+                got = sources.look_up("https://acme.com/jobs/1")
+                self.assertEqual((got["company"], got["title"]), want)
+            get.side_effect = sources.NotFound
+            self.assertEqual(sources.look_up("https://jobs.lever.co/acme/1"), {})
+            get.reset_mock()
+            self.assertEqual(sources.look_up("https://www.linkedin.com/jobs/view/1"), {})
+            get.assert_not_called()
+
     def test_readme_tables(self):
         md = """# Jobs
 | Company | Position | Location | Salary | Posting | Age |
@@ -438,6 +459,36 @@ class Bridge(unittest.TestCase):
         self.track("update", "--id", row["id"], "--set", "status=Submitted")
         self.assertIn(self.a["id"], self.tab("applied"))
         self.assertNotIn(self.a["id"], self.tab("queued"))
+
+    def test_add_by_link(self):
+        add = lambda url, **kw: self.c.post("/api/queue/add", json={"url": url, **kw})
+        found = {"company": "Zed", "title": "Robotics Intern", "locations": ["Austin, TX"], "description": "Python and C++"}
+        with mock.patch.object(sources, "look_up", return_value=found) as look:
+            r = add(" zed.com/careers/77/apply?utm_source=x ")
+            self.assertEqual((r.status_code, r.json), (200, {"company": "Zed", "title": "Robotics Intern", "read": True}))
+            self.assertIn("https://zed.com/careers/77/apply?utm_source=x", self.lines())
+            j, = self.tab("queued").values()
+            self.assertEqual((j["title"], j["estimated"], j["apply"]["label"]), ("Robotics Intern", False, "Waiting for Claude"))
+            self.assertEqual(add("https://zed.com/careers/77").status_code, 200)        # the same job, not a second one
+            self.assertEqual((len(self.tab("queued")), look.call_count), (1, 1))
+            self.assertEqual(add(self.a["url"] + "/apply").json["company"], "Acme")     # already listed: no lookup
+            self.assertEqual((set(self.tab("queued")), look.call_count), ({j["id"], self.a["id"]}, 1))
+            look.return_value = {}
+            self.assertEqual(add("https://www.plain.org/x1").json, {"company": "plain.org", "title": "Internship", "read": False})
+            self.assertEqual(add("https://www.plain.org/x1", company="Plain", title="Lab Intern").json["title"], "Lab Intern")
+        self.set(self.a, "applied")
+        self.assertIn("already applied", add(self.a["url"]).json["error"])
+        before = self.lines()
+        for bad in ("", "hello", "javascript:alert(1)", "file:///c:/x.y", "https://a.com/1\nhttps://b.com/2", "http://[bad"):
+            self.assertEqual(add(bad).status_code, 400, bad)
+        self.assertEqual(self.lines(), before)
+        self.set(j, "")                                                                 # and it can be taken out again
+        self.assertNotIn(j["id"], self.tab("queued"))
+
+    def test_add_by_link_needs_folder(self):
+        with mock.patch.dict(os.environ, {"JOB_SEARCH_DIR": ""}), mock.patch.object(sources, "look_up") as look:
+            self.assertEqual(self.c.post("/api/queue/add", json={"url": "https://z.com/1"}).status_code, 409)
+        look.assert_not_called()
 
     def test_submitting_yourself_updates_tracker(self):
         self.set(self.a, "queued")

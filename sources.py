@@ -4,12 +4,13 @@ LinkedIn, Indeed, Glassdoor and Handshake are deliberately absent: they forbid o
 scraping. The dashboard links to a ready-made search on those instead.
 """
 import html
+import json
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import requests
 
@@ -25,11 +26,11 @@ class NotFound(Exception):
     pass
 
 
-def get(url, tries=2, text=False, **params):
+def get(url, tries=2, text=False, timeout=(10, 45), **params):
     """GET with one retry. A missing page raises NotFound; other failures raise."""
     for attempt in range(tries):
         try:
-            r = requests.get(url, params=params or None, headers={"User-Agent": AGENT}, timeout=(10, 45))
+            r = requests.get(url, params=params or None, headers={"User-Agent": AGENT}, timeout=timeout)
             if r.status_code in (404, 410):
                 raise NotFound(url)
             r.raise_for_status()
@@ -492,6 +493,88 @@ def _workday(group):
             blocked = code == 429
             out.append((i, "unsupported" if code == 403 else "error", ""))
     return out
+
+
+# ---------- one posting, from a link you paste ----------
+
+NO_READING = ("linkedin.com", "indeed.com", "glassdoor.com", "joinhandshake.com", "jobright.ai")  # they don't want scripts
+
+
+def _posting_in(page):
+    """The schema.org JobPosting that most career pages include for search engines, or None."""
+    for block in re.findall(r'(?is)<script[^>]*application/ld\+json[^>]*>(.*?)</script>', page):
+        try:
+            todo = [json.loads(block, strict=False)]
+        except ValueError:
+            continue
+        while todo:
+            x = todo.pop()
+            if isinstance(x, list):
+                todo += x
+            elif isinstance(x, dict):
+                if "JobPosting" in str(x.get("@type")):
+                    return x
+                todo += x.get("@graph") or []
+    return None
+
+
+def _from_title(page):
+    """(company, title) from the page's title tags, if it's clearly one job's page. Company may be ""."""
+    t = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    text = html.unescape(t[1]).strip() if t else ""
+    m = re.fullmatch(r"(?s)(?P<title>.+?) Job Details \| (?P<company>.+)|(?P<company2>.+?) Careers - (?P<title2>.+)", text)
+    if m:
+        return m["company"] or m["company2"], m["title"] or m["title2"]
+    og = re.search(r"""(?i)<meta[^>]+og:title["'][^>]*content=(["'])(.*?)\1""", page)
+    text = html.unescape(og[2]).strip() if og else text
+    return ("", text) if INTERN.search(text) else None
+
+
+def _look_up(url):
+    ref, once = ats_ref(url), {"tries": 1, "timeout": (5, 15)}
+    name = lambda slug: re.sub(r"[-_]+", " ", unquote(slug)).title()
+    if ref and ref[0] == "greenhouse":
+        d = get(f"https://boards-api.greenhouse.io/v1/boards/{ref[1]}/jobs/{ref[2]}", **once)
+        return d.get("company_name") or name(ref[1]), d["title"], [(d.get("location") or {}).get("name")], to_text(d.get("content") or "")
+    if ref and ref[0] == "lever":
+        d = get(f"https://{ref[1]}/v0/postings/{ref[2]}/{ref[3]}", **once)
+        return name(ref[2]), d["text"], [d["categories"].get("location")], _lever_text(d)
+    if ref and ref[0] == "ashby":
+        d = next(p for p in get(f"https://api.ashbyhq.com/posting-api/job-board/{ref[1]}", **once)["jobs"] if p["id"] == ref[2])
+        return name(ref[1]), d["title"], [d.get("location")], d.get("descriptionPlain") or ""
+    if ref and ref[0] == "smartrecruiters":
+        d = get(f"https://api.smartrecruiters.com/v1/companies/{ref[1]}/postings/{ref[2]}", **once)
+        return (d["company"]["name"], d["name"], [(d.get("location") or {}).get("fullLocation")],
+                "\n".join(to_text(s.get("text") or "") for k, s in d["jobAd"]["sections"].items() if k != "companyDescription"))
+    if ref and ref[0] == "workday":
+        d = get(f"https://{ref[1]}/wday/cxs/{ref[1].split('.')[0]}/{ref[2]}/{ref[3]}", **once)
+        info = d["jobPostingInfo"]
+        return name(ref[1].split(".")[0]), info["title"], [info.get("location")], to_text(info.get("jobDescription") or "")
+    page = get(url, text=True, **once)
+    p = _posting_in(page)
+    if not p:
+        named = _from_title(page)
+        return (*named, [], "") if named else None
+    org, places = p.get("hiringOrganization"), p.get("jobLocation") or []
+    spots = []
+    for x in places if isinstance(places, list) else [places]:
+        a = x.get("address") if isinstance(x, dict) else None
+        bits = [a.get(k) for k in ("addressLocality", "addressRegion", "addressCountry")] if isinstance(a, dict) else [a]
+        spots.append(", ".join(b.get("name", "") if isinstance(b, dict) else str(b) for b in bits if b))
+    return (org.get("name") if isinstance(org, dict) else org) or "", p.get("title") or "", spots, to_text(p.get("description") or "")
+
+
+def look_up(url):
+    """{company, title, locations, description} read from a posting; empty if it can't be read."""
+    host = (urlsplit(url).hostname or "").lower()
+    if any(host == h or host.endswith("." + h) for h in NO_READING):
+        return {}
+    try:
+        found = _look_up(url)
+        return {"company": html.unescape(str(found[0])).strip(), "title": html.unescape(str(found[1])).strip(),
+                "locations": [p for p in found[2] if p], "description": found[3].strip()} if found else {}
+    except (NotFound, StopIteration, requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        return {}
 
 
 def can_describe(j):

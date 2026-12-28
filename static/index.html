@@ -8,6 +8,7 @@
 <style>
 :root {
   color-scheme: light dark;
+  --warn: light-dark(#8a4b00, #f0b465); --bad: light-dark(#a92c2c, #ff9c94);
   --display: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -90,6 +91,9 @@ details summary::marker { color: var(--accent); }
 .filters label { flex: 1 1 130px; min-width: 0; font-size: 13px; color: var(--soft); }
 .filters label.wide { flex: 2.2 1 240px; }
 .filters input, .filters select { margin-top: 2px; font-size: 14px; color: var(--ink); }
+#byLink { margin-bottom: 20px; }
+#byLink .filters { align-items: flex-end; margin-bottom: 6px; }
+#byLink .filters button { padding-block: 8px; }
 .resultline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; min-height: 36px; margin: 14px 0 10px; }
 .resultline #total { font-size: 15px; color: var(--ink); font-weight: 600; margin-right: 8px; }
 .resultline button { padding: 3px 11px; font-size: 13px; }
@@ -257,6 +261,16 @@ applyLook();
   </aside>
   <div>
     <div class="tabs" role="tablist" id="tabs"></div>
+    <form id="byLink" hidden>
+      <h2>Add an application by link</h2>
+      <div class="filters">
+        <label class="wide">Link<input id="linkUrl" inputmode="url" required placeholder="https://…" autocomplete="off"></label>
+        <label>Company (optional)<input id="linkCompany" maxlength="200" autocomplete="off"></label>
+        <label>Job title (optional)<input id="linkTitle" maxlength="200" autocomplete="off"></label>
+        <button class="primary" id="linkAdd">Add to queue</button>
+      </div>
+      <p class="soft" id="linkNote" role="status"></p>
+    </form>
     <div id="runbox" hidden></div>
     <div class="filters">
       <label class="wide">Search<input id="q" type="search" placeholder="Company, title, skill"></label>
@@ -540,6 +554,7 @@ async function load(keep = false, append = false) {
   $("country").replaceChildren(el("option", { value: "", textContent: "Any country" }), ...d.countries.map(x => el("option", { value: x, textContent: x })));
   $("country").value = d.country;
   $("resetFilters").hidden = !FILTERS.some(f => $(f).value !== (f === "min" ? "40" : ""));
+  $("byLink").hidden = tab !== "queued";
   showRunbox(c, d.ask);
   $("clearQueue").hidden = tab !== "queued" || !c.queued;
   $("clearQueue").dataset.n = c.queued; $("clearQueue").dataset.mine = c.your_turn;
@@ -553,7 +568,7 @@ async function load(keep = false, append = false) {
   $("term").value = d.terms.includes(term) ? term : "";
   if (!d.total) $("jobs").replaceChildren(el("p", { className: "empty", textContent:
     S.scan.running ? "Scanning job sites. The first scan takes a minute or two." :
-    tab !== "matches" ? "Nothing here yet. Use the buttons on a listing to move it here." :
+    tab !== "matches" ? tab === "queued" ? "Nothing queued. Press “Queue to apply” on a listing, or add a link above." : "Nothing here yet. Use the buttons on a listing to move it here." :
     c.open ? "No internships match these filters. Try a longer posted time, another country or a lower fit." : "No listings yet. Run a scan." }));
 }
 
@@ -580,6 +595,18 @@ $("addSkill").onchange = e => {
 let timer;
 FILTERS.forEach(f => $(f).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 200); saveFilters(); }));
 $("country").onchange = async e => { try { await api("/api/settings", "PUT", { country: e.target.value }); await load(); } catch (err) { fail(err); } };
+$("byLink").onsubmit = async e => {
+  e.preventDefault();
+  const b = $("linkAdd"), note = (text, bad) => { $("linkNote").textContent = text; $("linkNote").classList.toggle("error", !!bad); };
+  b.disabled = true; note("Reading the page…");
+  try {
+    const r = await api("/api/queue/add", "POST", { url: $("linkUrl").value, company: $("linkCompany").value, title: $("linkTitle").value });
+    if (r.read) $("byLink").reset();
+    note(r.read ? `Added ${r.title} at ${r.company}.`
+      : `Added as “${r.title}” at ${r.company}, because the page didn't say which job it is. To fix that, fill in the company and job title and add it again.`);
+    await load(true);
+  } catch (err) { note(err.message, true); } finally { b.disabled = false; }
+};
 $("autoScan").onchange = e => api("/api/settings", "PUT", { auto_scan: e.target.checked }).catch(fail);
 $("resetFilters").onclick = () => { FILTERS.forEach(f => { $(f).value = f === "min" ? "40" : ""; }); saveFilters(); load(); };
 $("closed").onchange = () => load();

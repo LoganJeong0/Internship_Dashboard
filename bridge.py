@@ -183,6 +183,13 @@ def _keys_for(job):
     return {_key(job["id"])} | aliases
 
 
+def same_link(url, jobs):
+    """The job in `jobs` that this link leads to, or None."""
+    key = _key(sources.job_id(url))
+    known = store.get("aliases", {}).get(key)
+    return next((j for j in jobs if j["id"] == known or _key(j["id"]) == key), None)
+
+
 def enqueue(job):
     d = _need_folder()
     if not re.match(r"https?://", job["url"]):
